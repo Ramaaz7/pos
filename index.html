@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ONEi POS System</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Dexie.js -->
+    <script src="https://unpkg.com/dexie@latest/dist/dexie.js"></script>
+    <!-- Custom Config & CSS -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Outfit', 'sans-serif'],
+                    },
+                    colors: {
+                        primary: '#2563EB',
+                        primaryDark: '#1E3A8A',
+                        secondary: '#10B981',
+                        dark: '#0F172A',
+                        darkPanel: '#1E293B',
+                        light: '#F8FAFC'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Outfit', sans-serif; background-color: #F1F5F9; color: #0F172A; }
+        .glass-panel { background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.4); box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05); }
+        .sidebar-item { transition: all 0.3s ease; border-left: 3px solid transparent; }
+        .sidebar-item:hover { background-color: rgba(37, 99, 235, 0.05); color: #2563EB; }
+        .sidebar-item.active { background-color: rgba(37, 99, 235, 0.1); color: #2563EB; border-left: 3px solid #2563EB; font-weight: 600; }
+        .view-section { display: none; animation: fadeIn 0.4s ease; }
+        .view-section.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        /* Scrollbar styling */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+</head>
+<body class="flex h-screen overflow-hidden relative">
+
+    <!-- Login Screen -->
+    <div id="loginScreen" class="absolute inset-0 z-[100] flex items-center justify-center bg-gray-900/80 backdrop-blur-md transition-opacity duration-500">
+        <div class="bg-white p-8 rounded-2xl w-full max-w-sm flex flex-col items-center shadow-2xl relative overflow-hidden transform transition-all">
+            <div class="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-primary to-blue-400"></div>
+            <div class="w-16 h-16 bg-blue-50 text-primary rounded-full flex items-center justify-center text-2xl mb-4 mt-2 shadow-sm"><i class="fas fa-fingerprint"></i></div>
+            <h1 class="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-primary to-blue-400 tracking-tight mb-1">ONEi POS</h1>
+            <p class="text-gray-500 mb-8 text-sm">Authorized Personnel Only</p>
+            <form id="loginForm" class="w-full" onsubmit="handleLogin(event)">
+                <div class="mb-4">
+                    <input type="text" id="loginUsername" required class="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary focus:bg-white transition-all outline-none text-center text-xl text-gray-800" placeholder="Username" autocomplete="off">
+                </div>
+                <div class="mb-6 relative">
+                    <input type="password" id="loginPasscode" required class="w-full pl-4 pr-12 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary focus:bg-white transition-all outline-none text-center text-xl font-mono text-gray-800" placeholder="Password" autocomplete="off">
+                    <button type="button" class="absolute right-4 top-3.5 text-gray-400 hover:text-gray-600 focus:outline-none" onmousedown="document.getElementById('loginPasscode').type='text'" onmouseup="document.getElementById('loginPasscode').type='password'" onmouseleave="document.getElementById('loginPasscode').type='password'" ontouchstart="document.getElementById('loginPasscode').type='text'" ontouchend="document.getElementById('loginPasscode').type='password'">
+                        <i class="fas fa-eye text-lg"></i>
+                    </button>
+                </div>
+                <button type="submit" class="w-full py-3.5 bg-gray-900 text-white rounded-xl font-bold hover:bg-black transition-colors shadow-lg flex justify-center items-center"><i class="fas fa-sign-in-alt mr-2"></i> Log In</button>
+            </form>
+            <p id="loginError" class="text-red-500 text-sm mt-4 font-medium hidden flex items-center text-center"><i class="fas fa-exclamation-circle mr-1"></i> the password is wrong contact Ramaaz</p>
+        </div>
+    </div>
+
+    <!-- App Wrapper -->
+    <div id="appWrapper" class="flex h-screen w-full opacity-0 pointer-events-none transition-opacity duration-500">
+
+    <!-- Sidebar -->
+    <aside class="w-64 bg-white shadow-xl z-20 flex flex-col justify-between hidden md:flex">
+        <div>
+            <div class="h-20 flex items-center justify-center border-b border-gray-100">
+                <h1 class="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-primary to-blue-400 tracking-tight">ONEi POS</h1>
+            </div>
+            <nav class="mt-6">
+                <ul class="space-y-2">
+                    <li><a href="#" class="sidebar-item active flex items-center px-6 py-3 text-gray-600" data-target="dashboard"><i class="fas fa-chart-pie w-6"></i> Dashboard</a></li>
+                    <li><a href="#" class="sidebar-item flex items-center px-6 py-3 text-gray-600" data-target="inventory"><i class="fas fa-boxes w-6"></i> Inventory & Trade-Ins</a></li>
+                    <li><a href="#" class="sidebar-item flex items-center px-6 py-3 text-gray-600" data-target="inout"><i class="fas fa-truck-loading w-6"></i> In/Out Devices</a></li>
+                </ul>
+            </nav>
+        </div>
+        <div class="p-6 border-t border-gray-100">
+            <a href="#" class="sidebar-item flex items-center py-2 text-gray-600" data-target="settings"><i class="fas fa-cog w-6"></i> Settings</a>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 flex flex-col h-screen overflow-hidden relative">
+        <!-- Top Nav -->
+        <header class="h-20 glass-panel z-10 flex items-center justify-between px-8 border-b border-gray-200">
+            <div class="flex items-center">
+                <button id="mobileMenuBtn" class="md:hidden mr-4 text-gray-600 hover:text-primary"><i class="fas fa-bars text-xl"></i></button>
+                <h2 id="pageTitle" class="text-xl font-semibold text-gray-800">Dashboard</h2>
+            </div>
+            <div class="flex items-center space-x-4">
+                <span class="text-sm font-medium text-gray-500" id="currentDateTime"></span>
+                <button onclick="openPOS()" class="hidden md:flex bg-primary text-white px-4 py-2 rounded-lg font-bold shadow hover:bg-blue-700 transition items-center"><i class="fas fa-cash-register mr-2"></i> POS</button>
+                <div class="w-10 h-10 rounded-full bg-gradient-to-tr from-primary to-blue-300 text-white flex items-center justify-center font-bold shadow-md cursor-pointer">A</div>
+            </div>
+        </header>
+
+        <!-- Scrollable Content Area -->
+        <div class="flex-1 overflow-y-auto p-4 md:p-8 relative z-0">
+            
+            <!-- Dashboard View -->
+            <section id="dashboard" class="view-section active space-y-6">
+                <!-- Metrics -->
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                    <div class="glass-panel p-6 rounded-2xl">
+                        <div class="flex justify-between items-start">
+                            <div>
+                                <p class="text-gray-500 text-sm font-medium mb-1">Today's Sales</p>
+                                <h3 class="text-3xl font-bold text-gray-800" id="metricSalesToday">$0.00</h3>
+                            </div>
+                            <div class="p-3 bg-blue-50 text-primary rounded-xl"><i class="fas fa-dollar-sign text-xl"></i></div>
+                        </div>
+                    </div>
+                    <div class="glass-panel p-6 rounded-2xl">
+                        <div class="flex justify-between items-start">
+                            <div>
+                                <p class="text-gray-500 text-sm font-medium mb-1">Total Margin</p>
+                                <h3 class="text-3xl font-bold text-secondary" id="metricMarginToday">$0.00</h3>
+                            </div>
+                            <div class="p-3 bg-green-50 text-secondary rounded-xl"><i class="fas fa-chart-line text-xl"></i></div>
+                        </div>
+                    </div>
+                    <div class="glass-panel p-6 rounded-2xl">
+                        <div class="flex justify-between items-start">
+                            <div>
+                                <p class="text-gray-500 text-sm font-medium mb-1">Trade-ins Pending</p>
+                                <h3 class="text-3xl font-bold text-orange-500" id="metricTradeins">0</h3>
+                            </div>
+                            <div class="p-3 bg-orange-50 text-orange-500 rounded-xl"><i class="fas fa-handshake text-xl"></i></div>
+                        </div>
+                    </div>
+                    <div class="glass-panel p-6 rounded-2xl">
+                        <div class="flex justify-between items-start">
+                            <div>
+                                <p class="text-gray-500 text-sm font-medium mb-1">Items in Stock</p>
+                                <h3 class="text-3xl font-bold text-gray-800" id="metricInventory">0</h3>
+                            </div>
+                            <div class="p-3 bg-purple-50 text-purple-600 rounded-xl"><i class="fas fa-box text-xl"></i></div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div class="glass-panel rounded-2xl p-6">
+                        <h3 class="text-lg font-semibold mb-4 text-gray-800">Recent Sales</h3>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="border-b border-gray-200 text-sm text-gray-500 font-medium pb-2">
+                                        <th class="py-3">Receipt No.</th>
+                                        <th class="py-3">Amount</th>
+                                        <th class="py-3">Margin</th>
+                                        <th class="py-3">Method</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="recentSalesTableBody" class="text-sm">
+                                    <tr><td colspan="4" class="text-center py-6 text-gray-400">No recent sales data.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="glass-panel rounded-2xl p-6">
+                        <h3 class="text-lg font-semibold mb-4 text-gray-800">Recent Trade-Ins</h3>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="border-b border-gray-200 text-sm text-gray-500 font-medium pb-2">
+                                        <th class="py-3">Device</th>
+                                        <th class="py-3">Customer</th>
+                                        <th class="py-3">Quote</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="recentTradeinsTableBody" class="text-sm">
+                                    <tr><td colspan="3" class="text-center py-6 text-gray-400">No recent trade-ins.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Sales View -->
+            <section id="sales" class="view-section space-y-6 h-full flex flex-col">
+                <div class="flex-1 grid grid-cols-1 lg:grid-cols-3 gap-6 relative">
+                    <!-- POS Cart -->
+                    <div class="lg:col-span-1 glass-panel rounded-2xl p-6 flex flex-col shadow-lg border-primary border flex flex-col">
+                        <div class="flex justify-between items-center border-b border-gray-100 pb-4 mb-4">
+                            <h3 class="text-xl font-bold text-gray-800"><i class="fas fa-shopping-cart text-primary mr-2"></i> Current Cart</h3>
+                        </div>
+                        
+                        <!-- Billing Details -->
+                        <div class="mb-4 space-y-3 pb-4 border-b border-gray-100">
+                            <div class="relative">
+                                <i class="fas fa-phone absolute top-3 left-3 text-gray-400"></i>
+                                <input type="tel" id="billPhone" placeholder="Customer Phone" oninput="lookupCustomer()" required class="pl-10 w-full px-3 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary outline-none">
+                            </div>
+                            <div class="relative">
+                                <i class="fas fa-user absolute top-3 left-3 text-gray-400"></i>
+                                <input type="text" id="billName" placeholder="Customer Name" required class="pl-10 w-full px-3 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary outline-none">
+                            </div>
+                            <div class="relative">
+                                <i class="fas fa-id-badge absolute top-3 left-3 text-gray-400"></i>
+                                <input type="text" id="billStaff" placeholder="Staff Name" required class="pl-10 w-full px-3 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary outline-none">
+                            </div>
+                        </div>
+
+                        <div id="cartItems" class="flex-1 overflow-y-auto space-y-3 p-1">
+                            <!-- Items will be injected here -->
+                            <div class="text-center py-10 text-gray-400 italic">Cart is empty. Make a sale!</div>
+                        </div>
+                        <div class="mt-4 border-t border-gray-200 pt-4">
+                            <div class="flex justify-between text-gray-600 mb-2"><span>Subtotal</span> <span id="cartSubtotal">$0.00</span></div>
+                            <div class="flex justify-between text-gray-600 mb-3"><span>Tax (0%)</span> <span id="cartTax">$0.00</span></div>
+                            <div class="flex justify-between text-2xl font-bold text-gray-800 mb-6"><span>Total</span> <span id="cartTotal" class="text-primary">$0.00</span></div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <button onclick="checkout('Cash')" class="w-full py-3 rounded-xl bg-gray-800 text-white font-semibold hover:bg-gray-700 transition"><i class="fas fa-money-bill-wave mr-1"></i> Cash</button>
+                                <button onclick="checkout('Card')" class="w-full py-3 rounded-xl bg-primary text-white font-semibold hover:bg-blue-700 transition shadow-blue-500/30 shadow-lg"><i class="fas fa-credit-card mr-1"></i> Card</button>
+                            </div>
+                            <button onclick="clearCart()" class="w-full py-2 mt-3 rounded-xl border border-red-200 text-red-500 hover:bg-red-50 font-medium transition text-sm">Clear Cart</button>
+                        </div>
+                    </div>
+
+                    <!-- Product Lookup -->
+                    <div class="lg:col-span-2 glass-panel rounded-2xl p-6 shadow-md flex flex-col">
+                        <div class="flex space-x-4 mb-6">
+                            <div class="flex-1 relative">
+                                <i class="fas fa-search absolute left-4 top-3.5 text-gray-400"></i>
+                                <input type="text" id="salesSearchInput" placeholder="Search Inventory by SKU, Brand, or Model..." class="w-full pl-10 pr-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary focus:border-primary outline-none bg-white/50 transition">
+                            </div>
+                            <select id="salesCategoryFilter" class="px-4 py-3 border border-gray-200 rounded-xl bg-white/50 outline-none focus:ring-2 focus:ring-primary cursor-pointer w-48 truncate">
+                                <option value="All">All Categories</option>
+                                <option value="Pre-Owned iPhone">Pre-Owned iPhone</option>
+                                <option value="Brand New iPhone">Brand New iPhone</option>
+                                <option value="Android">Android</option>
+                                <option value="Gaming, Dyson and Sounds">Gaming, Dyson and Sounds</option>
+                            </select>
+                        </div>
+                        
+                        <div class="flex-1 overflow-y-auto">
+                            <div id="salesInventoryGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 p-1">
+                                <!-- Products to click injected here -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Inventory View -->
+            <section id="inventory" class="view-section space-y-6">
+                <div class="flex flex-wrap justify-between items-center gap-4 bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+                    <div class="flex-1 relative max-w-md">
+                        <i class="fas fa-search absolute left-4 top-3 text-gray-400"></i>
+                        <input type="text" id="inventorySearch" placeholder="Search Inventory..." class="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary outline-none">
+                    </div>
+                    <button onclick="openInventoryModal()" class="px-6 py-2.5 bg-gray-800 text-white rounded-xl font-medium hover:bg-gray-900 transition shadow-lg"><i class="fas fa-plus mr-2"></i> Add Item</button>
+                </div>
+                
+                <div class="glass-panel rounded-2xl p-6">
+                    <div class="overflow-x-auto relative shadow-sm sm:rounded-lg">
+                        <table class="w-full text-sm text-left text-gray-500">
+                            <thead class="text-xs text-gray-700 uppercase bg-gray-50 border-b">
+                                <tr>
+                                    <th scope="col" class="px-6 py-3">SKU</th>
+                                    <th scope="col" class="px-6 py-3">Product details</th>
+                                    <th scope="col" class="px-6 py-3">Category</th>
+                                    <th scope="col" class="px-6 py-3">Condition</th>
+                                    <th scope="col" class="px-6 py-3">Cost</th>
+                                    <th scope="col" class="px-6 py-3">Retail Price</th>
+                                    <th scope="col" class="px-6 py-3">Stock</th>
+                                    <th scope="col" class="px-6 py-3">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="inventoryTableBody">
+                                <!-- Data populated via JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="mt-8 flex justify-between items-center bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+                    <p class="text-gray-800 font-bold text-lg"><i class="fas fa-exchange-alt text-primary mr-2"></i> Trade-Ins Management</p>
+                    <button onclick="openTradeinModal()" class="px-6 py-2.5 bg-primary text-white rounded-xl font-medium hover:bg-blue-700 transition shadow-lg shadow-blue-500/30"><i class="fas fa-plus mr-2"></i> New Trade-in</button>
+                </div>
+                
+                <div class="glass-panel rounded-2xl p-6 mt-6">
+                    <div class="overflow-x-auto relative shadow-sm sm:rounded-lg">
+                        <table class="w-full text-sm text-left text-gray-500">
+                            <thead class="text-xs text-gray-700 uppercase bg-gray-50">
+                                <tr>
+                                    <th scope="col" class="px-6 py-3">Date</th>
+                                    <th scope="col" class="px-6 py-3">Customer</th>
+                                    <th scope="col" class="px-6 py-3">Device (Brand & Model)</th>
+                                    <th scope="col" class="px-6 py-3">Category</th>
+                                    <th scope="col" class="px-6 py-3">Condition</th>
+                                    <th scope="col" class="px-6 py-3">Quote Price</th>
+                                    <th scope="col" class="px-6 py-3">Status</th>
+                                    <th scope="col" class="px-6 py-3">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tradeinsTableBody">
+                                <!-- Data populated via JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- In/Out Devices View -->
+            <section id="inout" class="view-section space-y-6">
+                <div class="glass-panel p-6 rounded-2xl mb-6 shadow-sm border border-gray-100">
+                    <h3 class="text-lg font-bold text-gray-800 mb-4 border-b pb-2"><i class="fas fa-barcode text-primary mr-2"></i> Scan / Add Device Log</h3>
+                    <form id="inoutForm" class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4 items-end" onsubmit="handleInoutSubmit(event)">
+                        <div><label class="block text-xs font-medium text-gray-700 mb-1">Staff Name</label><input type="text" id="ioStaff" required class="w-full px-3 py-2 border rounded-lg focus:ring-1 focus:ring-primary outline-none"></div>
+                        <div><label class="block text-xs font-medium text-gray-700 mb-1">Device Type</label><input type="text" id="ioDevice" required class="w-full px-3 py-2 border rounded-lg focus:ring-1 focus:ring-primary outline-none" placeholder="e.g. iPhone"></div>
+                        <div><label class="block text-xs font-medium text-gray-700 mb-1">IMEI / S/N</label><input type="text" id="ioImei" required class="w-full px-3 py-2 border rounded-lg focus:ring-1 focus:ring-primary outline-none" placeholder="Scan or Type"></div>
+                        <div><label class="block text-xs font-medium text-gray-700 mb-1">Phone Model</label><input type="text" id="ioModel" required class="w-full px-3 py-2 border rounded-lg focus:ring-1 focus:ring-primary outline-none" placeholder="e.g. 13 Pro"></div>
+                        <div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div><label class="block text-xs font-medium text-gray-700 mb-1">Storage</label><input type="text" id="ioStorage" required class="w-full px-3 py-2 border rounded-lg focus:ring-1 focus:ring-primary outline-none" placeholder="e.g. 128GB"></div>
+                                <div><label class="block text-xs font-medium text-gray-700 mb-1">Color</label><input type="text" id="ioColor" required class="w-full px-3 py-2 border rounded-lg focus:ring-1 focus:ring-primary outline-none"></div>
+                            </div>
+                        </div>
+                        <div><button type="submit" class="w-full px-4 py-2 bg-gray-800 text-white font-medium rounded-lg hover:bg-black transition shadow-md">Add Log Record</button></div>
+                    </form>
+                </div>
+                
+                <div class="glass-panel rounded-2xl p-6">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="font-bold text-gray-800">Device Transit Logs</h3>
+                    </div>
+                    <div class="overflow-x-auto relative shadow-sm sm:rounded-lg">
+                        <table class="w-full text-sm text-left text-gray-500">
+                            <thead class="text-xs text-gray-700 uppercase bg-gray-50 border-b">
+                                <tr>
+                                    <th scope="col" class="px-4 py-3">Date & Time</th>
+                                    <th scope="col" class="px-4 py-3">Staff</th>
+                                    <th scope="col" class="px-4 py-3">Device & Model</th>
+                                    <th scope="col" class="px-4 py-3">IMEI</th>
+                                    <th scope="col" class="px-4 py-3">Storage/Color</th>
+                                    <th scope="col" class="px-4 py-3">Status</th>
+                                    <th scope="col" class="px-4 py-3 text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="inoutTableBody">
+                                <!-- Data populated via JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Settings View -->
+            <section id="settings" class="view-section space-y-6 max-w-4xl mx-auto">
+                <div class="glass-panel p-8 rounded-2xl shadow-sm">
+                    <h2 class="text-2xl font-bold text-gray-800 border-b pb-4 mb-6">Data Management & Settings</h2>
+                    <p class="text-gray-600 mb-8">Backup your valuable POS data regularly. Since this app runs entirely in your browser without a backend server, your data is stored locally. An exported backup ensures you never lose trade-in, inventory, or sales records.</p>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="p-6 border border-gray-200 rounded-xl bg-blue-50/30">
+                            <h3 class="text-lg font-semibold text-gray-800 mb-2"><i class="fas fa-file-export text-primary mr-2"></i> Export Data</h3>
+                            <p class="text-sm text-gray-500 mb-4">Download a complete JSON backup of Inventory, Trade-ins, and Sales logs.</p>
+                            <button onclick="exportData()" class="px-5 py-2.5 bg-primary text-white font-medium rounded-lg hover:bg-blue-700 transition w-full">Export Backup</button>
+                        </div>
+                        <div class="p-6 border border-gray-200 rounded-xl bg-green-50/30">
+                            <h3 class="text-lg font-semibold text-gray-800 mb-2"><i class="fas fa-file-import text-secondary mr-2"></i> Import Data</h3>
+                            <p class="text-sm text-gray-500 mb-4">Restore data from a JSON backup file. Note: Replaces current data.</p>
+                            <input type="file" id="importFile" accept=".json" class="hidden" onchange="importData(event)">
+                            <button onclick="document.getElementById('importFile').click()" class="px-5 py-2.5 bg-secondary text-white font-medium rounded-lg hover:bg-green-600 transition w-full">Select File & Restore</button>
+                        </div>
+                    </div>
+
+                    <div class="mt-8 border-t pt-8">
+                        <h3 class="text-xl font-bold text-gray-800 mb-4">Invoice Management</h3>
+                        <div class="p-6 border border-gray-200 rounded-xl bg-white shadow-sm flex flex-col sm:flex-row gap-4 items-end">
+                            <div class="flex-1 w-full">
+                                <label class="block text-sm font-medium text-gray-700 mb-2">Edit Invoice by Receipt No.</label>
+                                <div class="relative">
+                                    <span class="absolute left-4 top-2.5 text-gray-500 font-mono">RCPT-</span>
+                                    <input type="number" id="editInvoiceId" placeholder="000001" class="w-full pl-16 pr-4 py-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary outline-none">
+                                </div>
+                            </div>
+                            <button onclick="loadInvoiceForEdit()" class="px-6 py-2.5 bg-gray-800 text-white font-medium rounded-lg hover:bg-black transition whitespace-nowrap"><i class="fas fa-search mr-2"></i> Find & Edit</button>
+                        </div>
+                    </div>
+
+                    <div class="mt-8 border-t pt-8">
+                        <h3 class="text-xl font-bold text-gray-800 mb-4">Receipt Customization</h3>
+                        <p class="text-sm text-gray-500 mb-4">Design the look of your printed receipts. Changes will instantly apply to all new and past invoice reprints.</p>
+                        <div class="p-6 border border-gray-200 rounded-xl bg-gray-50 shadow-inner grid gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Store Name (Title)</label>
+                                <input type="text" id="setRcptTitle" placeholder="e.g. ONEi POS" class="w-full px-3 py-2 border rounded-lg focus:ring-1 focus:ring-primary outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Store Address / Subtitle</label>
+                                <input type="text" id="setRcptSubtitle" placeholder="e.g. 123 Main St | Pre-Owned POS" class="w-full px-3 py-2 border rounded-lg focus:ring-1 focus:ring-primary outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Footer Message</label>
+                                <input type="text" id="setRcptFooter" placeholder="e.g. Thank you for your business! No refunds." class="w-full px-3 py-2 border rounded-lg focus:ring-1 focus:ring-primary outline-none text-sm">
+                            </div>
+                            <div class="mt-2 text-right">
+                                <button onclick="saveReceiptSettings()" class="px-6 py-2 bg-primary text-white font-medium rounded-lg hover:bg-blue-600 transition shadow-md">Save Template</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mt-8 border-t pt-8">
+                        <h3 class="text-xl font-bold text-gray-800 mb-4">Receipt Customization</h3>
+                        <p class="text-sm text-gray-500 mb-4">Design the look of your printed receipts. Changes will instantly apply to all new and past invoice reprints.</p>
+                        <div class="p-6 border border-gray-200 rounded-xl bg-gray-50 shadow-inner grid gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Store Name (Title)</label>
+                                <input type="text" id="setRcptTitle" placeholder="e.g. ONEi POS" class="w-full px-3 py-2 border rounded-lg focus:ring-1 focus:ring-primary outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Store Address / Subtitle</label>
+                                <input type="text" id="setRcptSubtitle" placeholder="e.g. 123 Main St | Pre-Owned POS" class="w-full px-3 py-2 border rounded-lg focus:ring-1 focus:ring-primary outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Footer Message</label>
+                                <textarea id="setRcptFooter" rows="2" placeholder="e.g. Thank you for your business! No refunds." class="w-full px-3 py-2 border rounded-lg focus:ring-1 focus:ring-primary outline-none text-sm resize-none"></textarea>
+                            </div>
+                            <div class="mt-2 text-right">
+                                <button onclick="saveReceiptSettings()" class="px-6 py-2 bg-primary text-white font-medium rounded-lg hover:bg-blue-600 transition shadow-md">Save Template</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mt-10 border-t pt-8">
+                        <div class="p-6 border border-red-100 rounded-xl bg-red-50">
+                            <h3 class="text-lg font-semibold text-red-700 mb-2"><i class="fas fa-exclamation-triangle mr-2"></i> Danger Zone</h3>
+                            <p class="text-sm text-red-600 mb-4">Clear all local database records. This action cannot be undone unless you have a backup.</p>
+                            <button onclick="wipeDatabase()" class="px-5 py-2.5 border border-red-300 text-red-600 font-bold rounded-lg hover:bg-red-600 hover:text-white transition">Wipe System Data</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- Modals (Hidden by default) -->
+    
+    <!-- Edit Invoice Modal -->
+    <div id="editInvoiceModal" class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 hidden backdrop-blur-sm transition-opacity">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="flex justify-between items-center p-5 border-b bg-gray-50">
+                <h3 class="text-lg font-bold text-gray-800" id="editInvTitle">Edit Invoice</h3>
+                <button onclick="closeModal('editInvoiceModal')" class="text-gray-400 hover:text-gray-700 text-xl"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="p-6 overflow-y-auto space-y-4">
+                <form id="editInvoiceForm" onsubmit="saveEditedInvoice(event)">
+                    <input type="hidden" id="eiId">
+                    <div class="space-y-4 bg-gray-50 p-4 rounded-xl border border-gray-100 mb-4">
+                        <h4 class="font-semibold text-sm text-gray-600 border-b pb-2 mb-3">Customer Details</h4>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Phone</label>
+                                <input type="text" id="eiPhone" required class="w-full px-3 py-2 border rounded-lg outline-none focus:ring-1 focus:ring-primary">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Name</label>
+                                <input type="text" id="eiName" required class="w-full px-3 py-2 border rounded-lg outline-none focus:ring-1 focus:ring-primary">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Staff Member</label>
+                            <input type="text" id="eiStaff" required class="w-full px-3 py-2 border rounded-lg outline-none focus:ring-1 focus:ring-primary">
+                        </div>
+                    </div>
+                    
+                    <div class="space-y-4 bg-blue-50/50 p-4 rounded-xl border border-blue-100">
+                        <h4 class="font-semibold text-sm text-blue-800 border-b border-blue-200 pb-2 mb-3">Financials</h4>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Total Amount ($)</label>
+                                <input type="number" id="eiTotal" step="0.01" required class="w-full px-3 py-2 border rounded-lg outline-none focus:ring-1 focus:ring-primary font-bold text-primary">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Payment Method</label>
+                                <select id="eiMethod" required class="w-full px-3 py-2 border rounded-lg outline-none focus:ring-1 focus:ring-primary">
+                                    <option value="Cash">Cash</option>
+                                    <option value="Card">Card</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="pt-4 mt-4 border-t flex justify-end space-x-3">
+                        <button type="button" onclick="closeModal('editInvoiceModal')" class="px-4 py-2 border rounded-lg text-gray-600 hover:bg-gray-50">Cancel</button>
+                        <button type="submit" class="px-5 py-2 bg-primary text-white rounded-lg hover:bg-blue-600 font-medium shadow-md">Save Changes</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Trade-in Modal -->
+    <div id="tradeinModal" class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 hidden backdrop-blur-sm transition-opacity">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="flex justify-between items-center p-5 border-b bg-gray-50">
+                <h3 class="text-lg font-bold text-gray-800">New Trade-in</h3>
+                <button onclick="closeModal('tradeinModal')" class="text-gray-400 hover:text-gray-700 text-xl"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="p-6 overflow-y-auto space-y-4">
+                <form id="tradeinForm" onsubmit="handleTradeinSubmit(event)">
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Customer Name</label>
+                            <input type="text" id="tiCustomer" required class="w-full px-3 py-2 border rounded-lg focus:ring-primary focus:border-primary outline-none">
+                        </div>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Category</label>
+                                <select id="tiCategory" required class="w-full px-3 py-2 border rounded-lg focus:ring-primary focus:border-primary outline-none">
+                                    <option value="Pre-Owned iPhone">Pre-Owned iPhone</option>
+                                    <option value="Brand New iPhone">Brand New iPhone</option>
+                                    <option value="Android">Android</option>
+                                    <option value="Gaming, Dyson and Sounds">Gaming, Dyson and Sounds</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Brand</label>
+                                <input type="text" id="tiBrand" required placeholder="e.g. Apple" class="w-full px-3 py-2 border rounded-lg outline-none">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Model</label>
+                            <input type="text" id="tiModel" required placeholder="e.g. iPhone 13 Pro Max" class="w-full px-3 py-2 border rounded-lg outline-none">
+                        </div>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Condition</label>
+                                <select id="tiCondition" class="w-full px-3 py-2 border rounded-lg outline-none">
+                                    <option value="Mint">Mint</option>
+                                    <option value="Good">Good</option>
+                                    <option value="Fair">Fair</option>
+                                    <option value="Broken">Broken</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Quoted Price ($)</label>
+                                <input type="number" id="tiPrice" step="0.01" required class="w-full px-3 py-2 border rounded-lg outline-none">
+                            </div>
+                        </div>
+                        <div class="pt-4 mt-2 border-t flex justify-end space-x-3">
+                            <button type="button" onclick="closeModal('tradeinModal')" class="px-4 py-2 border rounded-lg text-gray-600 hover:bg-gray-50">Cancel</button>
+                            <button type="submit" class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-blue-600 font-medium shadow-md">Complete Trade-in</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Inventory Modal -->
+    <div id="inventoryModal" class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 hidden backdrop-blur-sm transition-opacity">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="flex justify-between items-center p-5 border-b bg-gray-50">
+                <h3 class="text-lg font-bold text-gray-800" id="invModalTitle">Add Inventory Item</h3>
+                <button onclick="closeModal('inventoryModal')" class="text-gray-400 hover:text-gray-700 text-xl"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="p-6 overflow-y-auto space-y-4">
+                <form id="inventoryForm" onsubmit="handleInventorySubmit(event)">
+                    <input type="hidden" id="invId">
+                    <div class="space-y-4">
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">SKU / Code</label>
+                                <input type="text" id="invSku" required placeholder="Generate or Enter" class="w-full px-3 py-2 border rounded-lg outline-none font-mono text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Category</label>
+                                <select id="invCategory" required class="w-full px-3 py-2 border rounded-lg outline-none">
+                                    <option value="Pre-Owned iPhone">Pre-Owned iPhone</option>
+                                    <option value="Brand New iPhone">Brand New iPhone</option>
+                                    <option value="Android">Android</option>
+                                    <option value="Gaming, Dyson and Sounds">Gaming, Dyson and Sounds</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Brand</label>
+                                <input type="text" id="invBrand" required class="w-full px-3 py-2 border rounded-lg outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Model</label>
+                                <input type="text" id="invModel" required class="w-full px-3 py-2 border rounded-lg outline-none">
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-3 gap-3">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Condition</label>
+                                <select id="invCondition" class="w-full px-2 py-2 border rounded-lg outline-none text-sm">
+                                    <option value="New">New</option>
+                                    <option value="Used - Mint">Mint</option>
+                                    <option value="Used - Good">Good</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Cost Box ($)</label>
+                                <input type="number" id="invCost" step="0.01" required class="w-full px-3 py-2 border rounded-lg outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Retail ($)</label>
+                                <input type="number" id="invPrice" step="0.01" required class="w-full px-3 py-2 border rounded-lg outline-none">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Stock Quantity</label>
+                            <input type="number" id="invStock" min="0" value="1" required class="w-full px-3 py-2 border rounded-lg outline-none">
+                        </div>
+                        <div class="pt-4 mt-2 border-t flex justify-end space-x-3">
+                            <button type="button" onclick="closeModal('inventoryModal')" class="px-4 py-2 border rounded-lg text-gray-600 hover:bg-gray-50">Cancel</button>
+                            <button type="submit" class="px-4 py-2 bg-gray-800 text-white rounded-lg hover:bg-gray-900 font-medium shadow-md">Save Item</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Receipt Modal -->
+    <div id="receiptModal" class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 hidden backdrop-blur-sm transition-opacity">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden flex flex-col" id="receiptContent">
+            <div class="flex justify-between items-center p-4 border-b hide-on-print">
+                <h3 class="text-lg font-bold text-gray-800">Sale Complete</h3>
+                <button onclick="closeModal('receiptModal')" class="text-gray-400 hover:text-gray-700 text-xl"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="p-6 bg-white print-area">
+                <div class="text-center mb-6 border-b pb-4 border-dashed border-gray-400">
+                    <h2 class="text-2xl font-bold font-mono tracking-tighter" id="rcptStoreName">ONEi</h2>
+                    <p class="text-xs text-gray-500 mt-1" id="rcptStoreSubtitle">Pre-Owned POS</p>
+                    <p class="text-xs text-gray-500 mt-2" id="rcptDate"></p>
+                    <p class="text-xs text-gray-500 font-mono mt-1" id="rcptId"></p>
+                    <div id="rcptCustomerInfo" class="mt-3 text-xs text-left text-gray-600 bg-gray-50 p-2 border border-gray-100 rounded hidden">
+                        <div><span class="font-semibold">Customer:</span> <span id="rcptCustName"></span></div>
+                        <div><span class="font-semibold">Phone:</span> <span id="rcptCustPhone"></span></div>
+                        <div class="mt-1 pt-1 border-t border-gray-200"><span class="font-semibold">Served by:</span> <span id="rcptStaff"></span></div>
+                    </div>
+                </div>
+                <div id="rcptItems" class="space-y-3 border-b pb-4 border-dashed border-gray-400 mb-4 font-mono text-sm text-gray-700">
+                    <!-- Items generated via JS -->
+                </div>
+                <div class="flex justify-between text-gray-600 mb-1 font-mono text-sm"><span>Subtotal</span> <span id="rcptSubtotal"></span></div>
+                <div class="flex justify-between font-bold text-gray-800 mb-1 font-mono text-lg"><span>Total</span> <span id="rcptTotal"></span></div>
+                <div class="flex justify-between text-gray-500 font-mono text-sm mt-3"><span>Payment Method</span> <span id="rcptMethod"></span></div>
+                
+                <div class="mt-8 text-center">
+                    <p class="text-xs text-gray-500 whitespace-pre-line" id="rcptStoreFooter">Thank you for your business!
+Returns accepted within 14 days with original receipt.</p>
+                </div>
+            </div>
+            <div class="p-4 bg-gray-50 flex justify-end hide-on-print">
+                <button onclick="window.print()" class="w-full py-2 bg-gray-800 text-white rounded-lg hover:bg-gray-900 font-medium"><i class="fas fa-print mr-2"></i> Print Receipt</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- End App Wrapper -->
+    </div>
+    
+    <style>
+        @media print {
+            body * { visibility: hidden; }
+            .hide-on-print { display: none !important; }
+            #receiptModal, #receiptContent, .print-area, .print-area * { visibility: visible; }
+            #receiptModal { position: absolute; left: 0; top: 0; background: none; box-shadow: none; border: none; }
+            #receiptContent { box-shadow: none; width: 100%; max-width: 100%; margin: 0; padding: 0; }
+        }
+    </style>
+
+    <script src="app.js"></script>
+</body>
+</html>
